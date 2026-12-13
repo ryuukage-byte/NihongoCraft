@@ -1,0 +1,24 @@
+# Gradle / build output
+.gradle/
+build/
+out/
+bin/
+
+# Minecraft dev run folder (worlds, logs, configs)
+run/
+runs/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Claude local settings
+.claude/settings.local.json
