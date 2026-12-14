@@ -8,6 +8,7 @@ import dev.nihongocraft.Run;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +32,18 @@ public final class LyricsAnnotator {
     private static final long REQUEST_GAP_MS = 150, BUSY_PAUSE_MS = 30_000, SAVE_EVERY_MS = 15_000;
 
     private static final Map<String, List<Run>> FURIGANA = new ConcurrentHashMap<>();
-    private static final Map<String, String> TRANSLATED = new ConcurrentHashMap<>(); // lang + '\0' + line
+    /**
+     * lang + '\0' + line -> translation. Access-ordered and capped: the line used longest ago is
+     * dropped first, so songs you play often keep their translations. Synchronized because the
+     * render thread reads it while the worker writes it (a read moves the entry to the back).
+     */
+    private static final Map<String, String> TRANSLATED = Collections.synchronizedMap(
+            new LinkedHashMap<>(256, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+                    return size() > MAX_DISK_ENTRIES;
+                }
+            });
     private static final Set<String> FAILED = ConcurrentHashMap.newKeySet();
 
     private static volatile List<LyricsBridge.Line> lines = List.of();
@@ -40,7 +52,8 @@ public final class LyricsAnnotator {
     private static volatile String trackKey = "";
 
     private static Thread worker;
-    private static boolean diskLoaded, dirty;
+    private static boolean diskLoaded;
+    private static volatile boolean dirty;
     private static long busyUntil, lastSave;
 
     private LyricsAnnotator() {}
@@ -76,6 +89,9 @@ public final class LyricsAnnotator {
         worker.setDaemon(true);
         worker.setPriority(Thread.MIN_PRIORITY);
         worker.start();
+        // the worker is a daemon thread: the JVM just stops it on exit, so save from a hook,
+        // otherwise translations from the last SAVE_EVERY_MS before quitting are lost
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> saveIfNeeded(true), "NihongoCraft-LyricsSave"));
     }
 
     private static void loop() {
@@ -208,18 +224,19 @@ public final class LyricsAnnotator {
         }
     }
 
-    private static void saveIfNeeded(boolean force) {
+    private static synchronized void saveIfNeeded(boolean force) {
         long now = System.currentTimeMillis();
         if (!dirty || (!force && now - lastSave < SAVE_EVERY_MS)) return;
         dirty = false;
         lastSave = now;
         Map<String, Map<String, String>> byLang = new LinkedHashMap<>();
-        int count = 0;
-        for (Map.Entry<String, String> e : TRANSLATED.entrySet()) {
-            if (count++ >= MAX_DISK_ENTRIES) break;
-            int cut = e.getKey().indexOf('\0');
-            byLang.computeIfAbsent(e.getKey().substring(0, cut), k -> new LinkedHashMap<>())
-                    .put(e.getKey().substring(cut + 1), e.getValue());
+        synchronized (TRANSLATED) { // iterating a synchronizedMap needs its lock
+            // least recently used first: loading the file back in this order keeps the LRU order
+            for (Map.Entry<String, String> e : TRANSLATED.entrySet()) {
+                int cut = e.getKey().indexOf('\0');
+                byLang.computeIfAbsent(e.getKey().substring(0, cut), k -> new LinkedHashMap<>())
+                        .put(e.getKey().substring(cut + 1), e.getValue());
+            }
         }
         try {
             Path f = cacheFile();

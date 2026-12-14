@@ -29,6 +29,12 @@ public final class LyricsHud {
     private static int shownIndex = -2;
     private static long shownAt;
     private static boolean started;
+    /**
+     * The song as read on the last client tick. LyricsPlus is read through reflection (about nine
+     * calls), so we do it 20 times a second here instead of every frame; a line change shows at
+     * most one tick (50 ms) late, which the 160 ms fade hides anyway.
+     */
+    private static volatile LyricsBridge.Snapshot current;
 
     private LyricsHud() {}
 
@@ -39,6 +45,7 @@ public final class LyricsHud {
             LyricsBridge.repairAfterCrash();
         }
         LyricsBridge.Snapshot snap = active();
+        current = snap;
         LyricsBridge.hideLyricsPlusLine(snap != null && ClientConfig.LYRICS_HIDE_LYRICSPLUS.get());
         if (snap != null) LyricsAnnotator.observe(snap, ClientConfig.LYRICS_TRANSLATION.get().code);
     }
@@ -66,7 +73,7 @@ public final class LyricsHud {
 
     /** Called from the HUD layer every frame. */
     public static void render(GuiGraphics g, Minecraft mc) {
-        LyricsBridge.Snapshot snap = active();
+        LyricsBridge.Snapshot snap = current;
         if (snap == null) return;
         int i = snap.index();
         long now = System.currentTimeMillis();

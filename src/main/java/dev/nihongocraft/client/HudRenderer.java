@@ -3,11 +3,15 @@ package dev.nihongocraft.client;
 import dev.nihongocraft.Run;
 import dev.nihongocraft.client.ClientConfig.HighlightStyle;
 import dev.nihongocraft.client.ClientConfig.Panel;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 
 /**
  * Draws one sentence box with real furigana. Used by the HUD and by the settings screen.
@@ -170,19 +174,49 @@ public final class HudRenderer {
         g.pose().pushPose();
         g.pose().translate(x, y, 0f);
         g.pose().scale(scale, scale, 1f);
-        g.drawString(font, styled(s), 0, 0, color, shadow);
+        g.drawString(font, shaped(font, s).seq(), 0, 0, color, shadow);
         g.pose().popPose();
-    }
-
-    /** The text as it is drawn: bold when the option is on. */
-    private static Component styled(String s) {
-        Component c = Component.literal(s);
-        return ClientConfig.BOLD.get() ? c.copy().withStyle(ChatFormatting.BOLD) : c;
     }
 
     /** Width of the text as drawn; bold letters are 1 px wider each, so measure the styled text. */
     public static int width(Font font, String s) {
-        return s.isEmpty() ? 0 : font.width(styled(s));
+        return s.isEmpty() ? 0 : shaped(font, s).width();
+    }
+
+    // ---- text cache ----------------------------------------------------------------------------------
+    // Each word is measured two or three times a frame and drawn once. Building the styled text and
+    // walking its glyphs every time is wasted work: the same few dozen words stay on screen for
+    // seconds. Only the render thread touches this, so a plain HashMap is enough.
+
+    /** A piece of text ready to draw, and its width in unscaled GUI pixels. */
+    private record Shaped(FormattedCharSequence seq, int width) {}
+
+    private static final int MAX_CACHED = 1024;
+    private static final Map<String, Shaped> PLAIN = new HashMap<>(), BOLD = new HashMap<>();
+    private static boolean cachedUnicodeFont;
+
+    private static Shaped shaped(Font font, String s) {
+        boolean unicode = Minecraft.getInstance().options.forceUnicodeFont().get();
+        if (unicode != cachedUnicodeFont) { // other glyphs, other widths
+            cachedUnicodeFont = unicode;
+            clearTextCache();
+        }
+        boolean bold = ClientConfig.BOLD.get();
+        Map<String, Shaped> cache = bold ? BOLD : PLAIN;
+        Shaped hit = cache.get(s);
+        if (hit != null) return hit;
+        if (cache.size() >= MAX_CACHED) cache.clear(); // lyrics bring new lines forever; start over
+        Component c = bold ? Component.literal(s).withStyle(ChatFormatting.BOLD) : Component.literal(s);
+        FormattedCharSequence seq = c.getVisualOrderText();
+        Shaped made = new Shaped(seq, font.width(seq));
+        cache.put(s, made);
+        return made;
+    }
+
+    /** Forget measured text; called after a resource reload (a resource pack may change the font). */
+    public static void clearTextCache() {
+        PLAIN.clear();
+        BOLD.clear();
     }
 
     /** Rectangle with 1-pixel cut corners: reads as "rounded" at GUI scale. */

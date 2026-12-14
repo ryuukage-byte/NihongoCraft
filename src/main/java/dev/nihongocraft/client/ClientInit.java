@@ -6,6 +6,7 @@ import dev.nihongocraft.SwingPayload;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.world.phys.HitResult;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -14,6 +15,7 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
+import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
@@ -39,6 +41,9 @@ public final class ClientInit {
         modBus.addListener((RegisterGuiLayersEvent event) -> event.registerAboveAll(
                 ResourceLocation.fromNamespaceAndPath(NihongoCraft.MODID, "japanese_hud"), new HudLayer()));
         modBus.addListener((RegisterKeyMappingsEvent event) -> event.register(OPEN_SETTINGS));
+        // a resource pack can swap the font, so measured text widths are no longer right
+        modBus.addListener((RegisterClientReloadListenersEvent event) -> event.registerReloadListener(
+                (ResourceManagerReloadListener) manager -> HudRenderer.clearTextCache()));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> tick());
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
             HudState.reset();
