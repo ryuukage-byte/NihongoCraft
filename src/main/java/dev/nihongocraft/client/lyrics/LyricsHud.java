@@ -17,7 +17,8 @@ import net.minecraft.client.gui.GuiGraphics;
  *     Memanggil namamu              <- translation
  *        つぎ の ことば              <- next line, small and dim (no furigana)
  *
- * Only for songs that are mostly Japanese; for other songs LyricsPlus draws its line as usual.
+ * Only for songs that are mostly Japanese. The song comes from LyricsPlus when that mod is used,
+ * else from the built-in reader (Windows media controls + LRCLIB), see {@link BuiltinLyrics}.
  */
 public final class LyricsHud {
     /** A song counts as Japanese when at least this share of its lines has kana. */
@@ -44,16 +45,30 @@ public final class LyricsHud {
             started = true;
             LyricsBridge.repairAfterCrash();
         }
-        LyricsBridge.Snapshot snap = active();
+        boolean fromLyricsPlus = useLyricsPlus();
+        LyricsBridge.Snapshot snap = active(fromLyricsPlus);
         current = snap;
-        LyricsBridge.hideLyricsPlusLine(snap != null && ClientConfig.LYRICS_HIDE_LYRICSPLUS.get());
+        LyricsBridge.hideLyricsPlusLine(fromLyricsPlus && snap != null && ClientConfig.LYRICS_HIDE_LYRICSPLUS.get());
         if (snap != null) LyricsAnnotator.observe(snap, ClientConfig.LYRICS_TRANSLATION.get().code);
     }
 
+    private static boolean useLyricsPlus() {
+        return switch (ClientConfig.LYRICS_SOURCE.get()) {
+            case LYRICSPLUS -> true;
+            case BUILTIN -> false;
+            case AUTO -> LyricsBridge.available() || !BuiltinLyrics.available();
+        };
+    }
+
     /** The song, when our lyrics box should be in use; otherwise null. */
-    private static LyricsBridge.Snapshot active() {
-        if (!ClientConfig.ENABLED.get() || !ClientConfig.LYRICS_ENABLED.get() || !LyricsBridge.available()) return null;
-        LyricsBridge.Snapshot snap = LyricsBridge.snapshot();
+    private static LyricsBridge.Snapshot active(boolean fromLyricsPlus) {
+        if (!ClientConfig.ENABLED.get() || !ClientConfig.LYRICS_ENABLED.get()) return null;
+        LyricsBridge.Snapshot snap;
+        if (fromLyricsPlus) {
+            snap = LyricsBridge.available() ? LyricsBridge.snapshot() : null;
+        } else {
+            snap = BuiltinLyrics.available() ? BuiltinLyrics.snapshot(ClientConfig.LYRICS_DELAY_MS.get()) : null;
+        }
         return snap != null && isJapanese(snap.lines()) ? snap : null;
     }
 

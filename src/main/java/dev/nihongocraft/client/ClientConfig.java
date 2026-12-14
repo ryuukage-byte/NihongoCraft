@@ -160,7 +160,17 @@ public final class ClientConfig {
                     "keep the previous one a moment in a small box beside it, so both can be read.")
             .define("movementSideBox", true);
 
-    // ---- lyrics (reads the song LyricsPlus is showing) ---------------------------------------------
+    // ---- lyrics (the song playing on Windows, or the one LyricsPlus is showing) ---------------------
+
+    /** Where the lyrics come from. */
+    public enum LyricsSource {
+        /** LyricsPlus when it is installed, else the built-in reader. */
+        AUTO,
+        /** Built-in: the song Windows is playing (Spotify, browser, ...) + lyrics from LRCLIB. */
+        BUILTIN,
+        /** Only the song LyricsPlus is showing. */
+        LYRICSPLUS
+    }
 
     /** Language of the lyric translation. */
     public enum LyricsTranslation {
@@ -170,14 +180,27 @@ public final class ClientConfig {
     }
 
     static {
-        B.comment("Japanese song lyrics from LyricsPlus, drawn with furigana and a translation.",
-                "Needs the LyricsPlus mod. Translations come from Google Translate (no key needed)",
-                "and are saved in config/nihongocraft/lyrics_cache.json.").push("lyrics");
+        B.comment("Japanese song lyrics, drawn with furigana and a translation.",
+                "Works on its own on Windows: it reads the song playing in Spotify, a browser tab (YouTube)",
+                "or any other player from the Windows media controls, and gets timed lyrics from LRCLIB",
+                "(lrclib.net, free, no account), saved in config/nihongocraft/lyrics/. LyricsPlus is not needed.",
+                "Translations come from Google Translate (no key needed) and are saved in",
+                "config/nihongocraft/lyrics_cache.json.").push("lyrics");
     }
 
     public static final ModConfigSpec.BooleanValue LYRICS_ENABLED = B
             .comment("Show Japanese lyrics with furigana.")
             .define("enabled", true);
+
+    public static final ModConfigSpec.EnumValue<LyricsSource> LYRICS_SOURCE = B
+            .comment("AUTO = LyricsPlus when installed, else built-in. BUILTIN = always the built-in reader",
+                    "(Windows only). LYRICSPLUS = only with the LyricsPlus mod.")
+            .defineEnum("source", LyricsSource.AUTO);
+
+    public static final ModConfigSpec.IntValue LYRICS_DELAY_MS = B
+            .comment("Built-in reader: shift the lyrics in ms. Positive = lyrics later (they come too early),",
+                    "negative = earlier. Music videos with an intro often need a few seconds.")
+            .defineInRange("delayMs", 0, -60_000, 60_000);
 
     public static final ModConfigSpec.EnumValue<LyricsTranslation> LYRICS_TRANSLATION = B
             .comment("Translation under each line: ID (Indonesian), EN (English) or OFF (no network use).")
