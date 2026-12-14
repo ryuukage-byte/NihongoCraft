@@ -5,6 +5,7 @@ import com.atilika.kuromoji.ipadic.Tokenizer;
 import dev.nihongocraft.Run;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Turns a free Japanese sentence into {@link Run}s with furigana, using the kuromoji analyzer.
@@ -15,14 +16,28 @@ import java.util.List;
 final class JapaneseReader {
     private static Tokenizer tokenizer;
 
+    /** Whole words whose dictionary reading is rarely the one sung (明後日: みょうごにち → あさって). */
+    private static final Map<String, String> FIXED_READINGS = Map.of("明後日", "アサッテ");
+
     private JapaneseReader() {}
 
     static List<Run> read(String line) {
         if (tokenizer == null) tokenizer = new Tokenizer();
         List<Run> out = new ArrayList<>();
-        for (Token t : tokenizer.tokenize(line)) {
+        List<Token> tokens = tokenizer.tokenize(line);
+        for (int i = 0; i < tokens.size(); i++) {
+            Token t = tokens.get(i);
             String surface = t.getSurface();
-            String reading = t.getReading();
+            String reading = FIXED_READINGS.getOrDefault(surface, t.getReading());
+            // The analyzer splits 一人/二人 into 一(いち) + 人(にん); in lyrics they are ひとり/ふたり.
+            if (i + 1 < tokens.size() && tokens.get(i + 1).getSurface().equals("人")) {
+                String people = surface.equals("一") ? "ひとり" : surface.equals("二") ? "ふたり" : null;
+                if (people != null) {
+                    out.add(new Run(surface + "人", people, false));
+                    i++;
+                    continue;
+                }
+            }
             if (!hasKanji(surface) || reading == null || reading.equals("*")) {
                 add(out, surface, "");
                 continue;
